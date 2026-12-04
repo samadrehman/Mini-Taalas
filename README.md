@@ -1,5 +1,7 @@
 # Mini-Taalas
 
+[![tests](https://github.com/samadrehman/Mini-Taalas/actions/workflows/tests.yml/badge.svg)](https://github.com/samadrehman/Mini-Taalas/actions/workflows/tests.yml)
+
 A model → via-map compiler and ROM-only inference simulator.
 
 **The claim this repo tests:** a model's weights can be stored as via positions in a mask-ROM
@@ -22,9 +24,6 @@ the layout render.
 | File | What it is |
 |---|---|
 | [`SPEC.md`](SPEC.md) | Design, formats, success criteria, limitations |
-| [`docs/BLOG.md`](docs/BLOG.md) | The write-up: four findings and one prediction |
-| [`docs/PROGRESS.md`](docs/PROGRESS.md) | Current state, scoreboard, what's left |
-| [`docs/HIRING.md`](docs/HIRING.md) | How this converts into work — targets, messages, odds |
 | [`bench/results.md`](bench/results.md) | The perplexity table, with the fp32 baseline |
 
 ## What exists today (Week 1)
@@ -53,8 +52,37 @@ y[r]           = scale[r] * sum_c picked[r, c] + bias[r]
 
 The sum over `c` is the column bus. There is no weight tensor anywhere in `rom_linear`.
 
-## The finding worth writing up
+## Findings
 
-The naive accounting does **not** reproduce Taalas's 6.6 T/weight — it lands near **3.1**.
-Matching 6.6 needs a redundancy factor of ~2.1×, which is the cost of ECC, spare rows for yield,
-and the compute fabric. That gap is the interesting result, not a bug.
+**1. 4-bit is not free. 6-bit is the honest operating point.** GPT-2 small on wikitext-2,
+2,048 tokens:
+
+| Precision | Method | Perplexity | Δ vs fp32 |
+|---|---|---:|---:|
+| fp32 | — | 31.145 | — |
+| 4-bit | RTN | 37.259 | +19.63% |
+| 4-bit | GPTQ | 33.608 | **+7.91%** |
+| 6-bit | RTN | 31.031 | −0.37% |
+| 6-bit | GPTQ | 31.404 | **+0.83%** |
+
+GPTQ recovers most of RTN's damage but never reaches lossless at 4 bits. This is why Taalas
+shipped 3-bit and 6-bit rather than a uniform 4-bit.
+
+**2. The KV cache outgrows the ROM array at ~1,276 tokens.** At 2K context the fp16 cache is
+1.6 T/weight against 1.0 for the weights; at 8K it is 6.4×.
+
+![density](bench/out/density.png)
+
+**3. The published 6.6 T/weight implies ~2.1× overhead.** A straightforward model of the same
+architecture lands at 3.14. The gap is ECC, spare rows, the compute fabric, or the bitcell — and
+it is the interesting result, not a bug. It also yields a falsifiable prediction: the 6.6 budget
+is exhausted at **~6,470 tokens**, so either HC1's usable context is under 6.5K or the cache is
+not on-die.
+
+![via map](bench/out/via_grid.png)
+
+## What this is not
+
+Not manufacturable, not DRC-clean, no PDK. The summation is modeled, not simulated electrically —
+no charge sharing, no noise, no sense-amp offset. One architecture only. The layout is a
+visualization of the format, not a tape-out. See [`SPEC.md`](SPEC.md) §10.

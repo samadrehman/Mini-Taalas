@@ -55,45 +55,43 @@ The only mechanism that reaches ~1 T/weight is **summation on the bitline**:
 
 ## 3. Repository structure
 
+As built. (Earlier drafts of this spec listed a `cli.py`, `models/`, and `notebooks/`; they were
+not built — `run_tests.py` and `demo.py` cover the same ground, and the spec should describe the
+repo that exists.)
+
 ```
 mini-taalas/
 ├── README.md
+├── SPEC.md
+├── .gitignore
 ├── pyproject.toml
-├── Makefile
+├── run_tests.py             # runs the suite without installing anything
+├── demo.py                  # compile -> save -> delete weights -> run
 ├── src/minitaalas/
 │   ├── __init__.py
-│   ├── config.py            # dataclasses: ModelCfg, QuantCfg, ChipCfg
-│   ├── quantize.py          # RTN + GPTQ, per-output-channel scales
-│   ├── lut.py               # 16-product LUT construction (int + fp paths)
-│   ├── viamap.py            # build / pack / unpack / verify
+│   ├── config.py            # dataclasses: QuantCfg, ChipCfg
+│   ├── quantize.py          # 4-bit offset-binary, per-output-channel
+│   ├── gptq.py              # GPTQ + RTN, group-wise
+│   ├── hf.py                # model load, Hessian calibration, perplexity
+│   ├── viamap.py            # build / pack / unpack / save / load / rom_linear
 │   ├── layout.py            # logical (row,col,code) -> physical (x,y)
-│   ├── gds.py               # gdstk emission of the 4x4 via sub-grid
-│   ├── account.py           # transistor / area / power model
-│   ├── sim/
-│   │   ├── reference.py     # fp32 PyTorch model
-│   │   ├── quant_ref.py     # fake-quant PyTorch (golden reference)
-│   │   ├── rom_sim.py       # via-map-only NumPy simulator
-│   │   ├── sram.py          # KV cache ring buffer + LoRA adapters
-│   │   └── attention.py     # fp32 compute-fabric ops
-│   └── cli.py               # `mt build`, `mt sim`, `mt account`, `mt gds`
-├── models/
-│   └── tinyllama_4l.yaml
-├── notebooks/
-│   ├── 01_quantization.ipynb
-│   ├── 02_viamap.ipynb
-│   └── 03_density.ipynb
-├── tests/
-│   ├── test_quant_roundtrip.py
-│   ├── test_pack_unpack.py
-│   ├── test_viamap_sufficiency.py   # <-- the money test
-│   ├── test_sim_equivalence.py
-│   └── test_accounting.py
+│   ├── gds.py               # gdstk emission + PNG render
+│   ├── account.py           # transistor / area model
+│   └── sim/
+│       ├── __init__.py
+│       ├── rom_sim.py       # via-map-only NumPy simulator
+│       ├── sram.py          # KV cache + LoRA adapters
+│       └── attention.py     # fp32 compute-fabric ops
 ├── bench/
-│   └── results.md
-└── docs/
-    ├── SPEC.md            # this file
-    ├── ARCHITECTURE.md
-    └── DENSITY_MATH.md
+│   ├── t1_accuracy.py       # fp32 / RTN / GPTQ perplexity
+│   ├── density_chart.py     # T/weight vs context
+│   ├── gds_render.py        # via grid -> .gds + .png
+│   ├── results.md
+│   └── out/                 # via_grid.gds, via_grid.png, density.png
+└── tests/
+    ├── test_core.py         # T1-T4: quantization, packing, ROM path
+    ├── test_t5.py           # layout, density, GDS read-back
+    └── test_t6.py           # KV cache, overflow, LoRA, causality
 ```
 
 ---
