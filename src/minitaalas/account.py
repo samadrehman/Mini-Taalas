@@ -97,3 +97,34 @@ def implied_redundancy(target_t_per_w: float = 6.6, ctx: int = 2048) -> float:
     """What redundancy factor would be needed to hit Taalas's 6.6 T/weight?"""
     base = llama_3_1_8b(ctx=ctx, cfg=ChipCfg(redundancy=1.0))
     return target_t_per_w / base.per_weight
+
+
+# --------------------------------------------------------------------------- #
+# KV-cache bandwidth: the constraint an off-die cache would hit
+# --------------------------------------------------------------------------- #
+# Reference package bandwidths, bytes/s (vendor figures).
+HBM_BANDWIDTH = {
+    "H100 SXM (HBM3)": 3.35e12,
+    "H200 (HBM3e)": 4.8e12,
+    "B200 (HBM3e)": 8.0e12,
+}
+
+
+def kv_bytes_per_token(
+    n_layers: int = 32,
+    n_kv_heads: int = 8,
+    d_head: int = 128,
+    nbytes: int = 2,
+) -> int:
+    """K and V for every layer, one token. fp16 by default."""
+    return 2 * n_layers * n_kv_heads * d_head * nbytes
+
+
+def kv_read_bandwidth(ctx: int, tok_s: float, **shape) -> float:
+    """Bytes/s needed to stream the whole cache once per generated token."""
+    return kv_bytes_per_token(**shape) * ctx * tok_s
+
+
+def max_context_for_bandwidth(bandwidth: float, tok_s: float, **shape) -> float:
+    """Context a given memory bandwidth can sustain at a token rate."""
+    return bandwidth / (kv_bytes_per_token(**shape) * tok_s)

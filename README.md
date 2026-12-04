@@ -33,6 +33,7 @@ the layout render.
 | `quantize.py` | 4-bit offset-binary, per-channel — done |
 | `gptq.py` | GPTQ + RTN, group-wise — done |
 | `bench/t1_accuracy.py` | GPT-2 perplexity: 4-bit +7.9%, 6-bit +0.8% — **T1 done** |
+| `bench/kv_bandwidth.py` | KV read bandwidth vs context — the off-die wall |
 | `viamap.py` | build / pack / unpack / save / load — done |
 | `viamap.py` | `rom_linear` LUT dataflow — done |
 | `account.py` | transistor / area model — done |
@@ -72,6 +73,11 @@ shipped 3-bit and 6-bit rather than a uniform 4-bit.
 1.6 T/weight against 1.0 for the weights; at 8K it is 6.4×.
 
 ![density](bench/out/density.png)
+
+It is also a **bandwidth** wall. A decoder reads the whole cache once per token, so at 17,000
+tok/s an 8K cache needs **18.25 TB/s** — more than two B200s, for KV reads alone. A single B200
+sustains about **3,590 tokens** of context at that rate. An off-die cache cannot keep up, which
+means the cache must be on-die, which means context length is set by SRAM.
 
 **3. The published 6.6 T/weight implies ~2.1× overhead.** A straightforward model of the same
 architecture lands at 3.14. The gap is ECC, spare rows, the compute fabric, or the bitcell — and

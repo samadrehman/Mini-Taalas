@@ -12,7 +12,13 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from minitaalas.account import llama_3_1_8b  # noqa: E402
+from minitaalas.account import (  # noqa: E402
+    HBM_BANDWIDTH,
+    kv_bytes_per_token,
+    kv_read_bandwidth,
+    llama_3_1_8b,
+    max_context_for_bandwidth,
+)
 from minitaalas.layout import CELL, via_coords, via_grid  # noqa: E402
 from minitaalas.viamap import build  # noqa: E402
 
@@ -30,6 +36,26 @@ class TestLayout(unittest.TestCase):
             self.assertLessEqual(gx, 5.0 + CELL)
             self.assertGreaterEqual(gy, 3.0)
             self.assertLessEqual(gy, 3.0 + CELL)
+
+
+class TestKVBandwidth(unittest.TestCase):
+    def test_bytes_per_token(self):
+        """Llama-3.1-8B fp16 KV: 2 x 32 x 8 x 128 x 2 = 128 KiB per token."""
+        self.assertEqual(kv_bytes_per_token(), 131072)
+
+    def test_bandwidth_linear_in_context(self):
+        a = kv_read_bandwidth(2048, 17000)
+        b = kv_read_bandwidth(4096, 17000)
+        self.assertAlmostEqual(b / a, 2.0, places=9)
+
+    def test_offdie_is_infeasible_at_8k(self):
+        """At 17k tok/s, 8K context needs >2 B200s of bandwidth for KV alone."""
+        bw = kv_read_bandwidth(8192, 17000)
+        self.assertGreater(bw, 2 * HBM_BANDWIDTH["B200 (HBM3e)"])
+
+    def test_single_b200_sustains_under_4k_tokens(self):
+        ctx = max_context_for_bandwidth(HBM_BANDWIDTH["B200 (HBM3e)"], 17000)
+        self.assertLess(ctx, 4096)
 
 
 class TestDensity(unittest.TestCase):
