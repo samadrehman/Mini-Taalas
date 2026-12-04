@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.venv/
+venv/
+
+# Downloaded benchmark data (bench/t1_accuracy.py fetches it on first run)
+bench/data/
