@@ -79,11 +79,16 @@ tok/s an 8K cache needs **18.25 TB/s** — more than two B200s, for KV reads alo
 sustains about **3,590 tokens** of context at that rate. An off-die cache cannot keep up, which
 means the cache must be on-die, which means context length is set by SRAM.
 
-**3. The published 6.6 T/weight implies ~2.1× overhead.** A straightforward model of the same
-architecture lands at 3.14. The gap is ECC, spare rows, the compute fabric, or the bitcell — and
-it is the interesting result, not a bug. It also yields a falsifiable prediction: the 6.6 budget
-is exhausted at **~6,470 tokens**, so either HC1's usable context is under 6.5K or the cache is
-not on-die.
+**3. The 2.1× gap is not overhead — it is the cache.** A straightforward model lands at 3.14
+T/weight. Pricing the candidates, none reaches 6.6: ECC on the array closes 7% of the gap,
+ECC + spare rows 13%, even a 2-transistor bitcell plus both only 54%. A **~6,465-token on-die
+cache** closes 100% with zero unexplained overhead. So my bet is that the 53B counts a cache
+larger than the 2K I modeled — and that the "1 transistor per weight" pitch is true for the array
+while the transistors went to SRAM. (`python bench/redundancy.py`)
+
+That also yields the falsifiable prediction: the 6.6 budget is exhausted at **~6,470 tokens**, so
+either HC1's usable context is under 6.5K or the cache is compressed or off-die — and off-die is
+ruled out by bandwidth at that token rate.
 
 ![via map](bench/out/via_grid.png)
 

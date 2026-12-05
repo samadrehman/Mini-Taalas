@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from minitaalas.account import (  # noqa: E402
     HBM_BANDWIDTH,
+    gap_scenarios,
+    implied_context,
     kv_bytes_per_token,
     kv_read_bandwidth,
     llama_3_1_8b,
@@ -56,6 +58,28 @@ class TestKVBandwidth(unittest.TestCase):
     def test_single_b200_sustains_under_4k_tokens(self):
         ctx = max_context_for_bandwidth(HBM_BANDWIDTH["B200 (HBM3e)"], 17000)
         self.assertLess(ctx, 4096)
+
+
+class TestGap(unittest.TestCase):
+    def test_ecc_and_spares_are_not_enough(self):
+        """ECC + spares closes ~13% of the gap, not most of it."""
+        rows = {name: frac for name, _, frac in gap_scenarios(6.6)}
+        self.assertLess(rows["ECC + spares (1.44x array)"], 0.20)
+
+    def test_two_transistor_cell_still_falls_short(self):
+        """Even a 2 T cell plus ECC plus spares leaves > 1.5 T/weight unexplained."""
+        rows = {name: total for name, total, _ in gap_scenarios(6.6)}
+        self.assertLess(rows["2 T + ECC + spares"], 6.6 - 1.0)
+
+    def test_cache_explains_the_target(self):
+        """A larger on-die cache closes the gap with no overhead at all."""
+        rows = {name: frac for name, _, frac in gap_scenarios(6.6)}
+        cache_row = next(v for k, v in rows.items() if k.startswith("cache at"))
+        self.assertAlmostEqual(cache_row, 1.0, places=2)
+
+    def test_implied_context_is_plausible(self):
+        ctx = implied_context(6.6)
+        self.assertTrue(6000 <= ctx <= 7000, ctx)
 
 
 class TestDensity(unittest.TestCase):

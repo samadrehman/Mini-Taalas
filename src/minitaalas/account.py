@@ -128,3 +128,55 @@ def kv_read_bandwidth(ctx: int, tok_s: float, **shape) -> float:
 def max_context_for_bandwidth(bandwidth: float, tok_s: float, **shape) -> float:
     """Context a given memory bandwidth can sustain at a token rate."""
     return bandwidth / (kv_bytes_per_token(**shape) * tok_s)
+
+
+# --------------------------------------------------------------------------- #
+# Explaining the 6.6 T/weight gap
+# --------------------------------------------------------------------------- #
+def gap_scenarios(
+    target_t_per_w: float = 6.6,
+    ctx: int = 2048,
+    cache_ctx: int | None = None,
+) -> list[tuple[str, float, float]]:
+    """Each candidate explanation, and what fraction of the 3.14 -> 6.6 gap it closes.
+
+    Returns (name, T/weight, fraction_of_gap) tuples.
+    """
+    if cache_ctx is None:
+        cache_ctx = implied_context(target_t_per_w, ctx)
+
+    b = llama_3_1_8b(ctx=ctx, cfg=ChipCfg(redundancy=1.0))
+    n = b.n_params
+    rom = b.rom_cells / n
+    ctrl = b.control / n
+    other = (b.drivers + b.adc + b.sense + b.io) / n
+    sram = b.sram / n
+
+    base = rom + ctrl + other + sram
+    gap = target_t_per_w - base
+
+    def mk(name: str, total: float):
+        return (name, total, (total - base) / gap)
+
+    rom_ecc = rom * 1.25          # 4 data bits + 1 parity bit
+    rom_both = rom_ecc * 1.15     # plus 15% spare rows/columns for yield
+    array_x = rom_both / rom      # whatever the array multiplier ends up being
+
+    return [
+        mk("baseline, 2K context", base),
+        mk("ECC on array (1.25x)", rom_ecc + ctrl + other + sram),
+        mk("ECC + spares (1.44x array)", rom_both + ctrl + other + sram),
+        mk("ECC + spares, control scales", rom_both + ctrl * array_x + other + sram),
+        mk("2 T bitcell", rom * 2 + ctrl + other + sram),
+        mk("2 T + ECC + spares", rom * 2 * array_x + ctrl + other + sram),
+        mk(f"cache at {cache_ctx:,} tokens", rom + ctrl + other + sram * cache_ctx / ctx),
+    ]
+
+
+def implied_context(target_t_per_w: float = 6.6, ctx: int = 2048) -> int:
+    """Context length that would explain the target with zero extra overhead."""
+    b = llama_3_1_8b(ctx=ctx, cfg=ChipCfg(redundancy=1.0))
+    n = b.n_params
+    fixed = (b.rom_cells + b.control + b.drivers + b.adc + b.sense + b.io) / n
+    sram = b.sram / n
+    return int(round(ctx * (target_t_per_w - fixed) / sram))
